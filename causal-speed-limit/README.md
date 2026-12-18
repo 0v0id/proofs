@@ -1,8 +1,8 @@
 # Anticipation Is Bounded by Reach
 
 [![CI](https://github.com/0v0id/proofs/actions/workflows/ci.yml/badge.svg)](https://github.com/0v0id/proofs/actions/workflows/ci.yml)
-[![Paper: CC BY 4.0](https://img.shields.io/badge/paper-CC%20BY%204.0-lightgrey.svg)](LICENSE-CC-BY-4.0.txt)
-[![Code: MIT](https://img.shields.io/badge/code-MIT-blue.svg)](LICENSE-MIT.txt)
+[![Paper: CC BY 4.0](https://img.shields.io/badge/paper-CC%20BY%204.0-lightgrey.svg)](../LICENSE-CC-BY-4.0.txt)
+[![Code: MIT](https://img.shields.io/badge/code-MIT-blue.svg)](../LICENSE-MIT.txt)
 
 > *Finite propagation speed, not computational complexity, is what prevents a
 > deterministic system from predicting itself.*
@@ -163,7 +163,7 @@ The last recorded output is in `verification/verification.log`.
 
 ## Citing
 
-See [`CITATION.cff`](CITATION.cff), or:
+See [`CITATION.cff`](../CITATION.cff), or:
 
 > M. Guillemain d'Echon and Claude Opus 5.5, *Anticipation Is Bounded by Reach:
 > Finite propagation speed, not computational complexity, is what prevents a
@@ -171,8 +171,8 @@ See [`CITATION.cff`](CITATION.cff), or:
 
 ## License
 
-- Paper and notes: [CC BY 4.0](LICENSE-CC-BY-4.0.txt)
-- Lean sources and verification scripts: [MIT](LICENSE-MIT.txt)
+- Paper and notes: [CC BY 4.0](../LICENSE-CC-BY-4.0.txt)
+- Lean sources and verification scripts: [MIT](../LICENSE-MIT.txt)
 
 ## References
 

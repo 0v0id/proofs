@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, master]
   pull_request:
   workflow_dispatch:
 
@@ -15,7 +15,7 @@ jobs:
       - name: Build Lean sources
         uses: leanprover/lean-action@v1
         with:
-          lake-package-directory: "lean"
+          lake-package-directory: "causal-speed-limit/lean"
           build: true
           test: false
           lint: false
@@ -30,12 +30,13 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
+          cache-dependency-path: causal-speed-limit/verification/requirements.txt
       - name: Install dependencies
-        run: pip install -r verification/requirements.txt
+        run: pip install -r causal-speed-limit/verification/requirements.txt
       - name: SMT verification of the general theorems
-        run: python verification/verify_smt.py
+        run: python causal-speed-limit/verification/verify_smt.py
       - name: Exhaustive verification of the Rule 110 instance
-        run: python verification/verify_rule110.py
+        run: python causal-speed-limit/verification/verify_rule110.py
 
   paper:
     name: Paper
@@ -46,10 +47,9 @@ jobs:
         uses: xu-cheng/latex-action@v3
         with:
           root_file: main.tex
-          working_directory: paper
-          latexmk_use_lualatex: false
+          working_directory: causal-speed-limit/paper
       - uses: actions/upload-artifact@v4
         with:
           name: paper-pdf
-          path: paper/main.pdf
+          path: causal-speed-limit/paper/main.pdf
           if-no-files-found: error

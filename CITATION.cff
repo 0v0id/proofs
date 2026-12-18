@@ -10,6 +10,8 @@ authors:
   - name: Claude Opus 5.5
 date-released: 2026-12-18
 version: 0.1.0
+repository-code: 'https://github.com/0v0id/proofs'
+url: 'https://github.com/0v0id/proofs/tree/main/causal-speed-limit'
 license: MIT
 license-url: https://opensource.org/licenses/MIT
 keywords:
