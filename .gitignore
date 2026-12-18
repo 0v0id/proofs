@@ -1,18 +1,18 @@
-# LaTeX
-*.aux
-*.fdb_latexmk
-*.fls
-*.log
-*.out
-*.toc
-*.synctex.gz
-*.bbl
-*.blg
+# LaTeX (limité aux dossiers paper/, sinon *.log avale verification.log)
+**/paper/*.aux
+**/paper/*.fdb_latexmk
+**/paper/*.fls
+**/paper/*.log
+**/paper/*.out
+**/paper/*.toc
+**/paper/*.synctex.gz
+**/paper/*.bbl
+**/paper/*.blg
 
 # Lean / Lake
-/causal-speed-limit/lean/.lake/
-/causal-speed-limit/lean/build/
-/causal-speed-limit/lean/lakefile.olean
+**/lean/.lake/
+**/lean/build/
+**/lean/lakefile.olean
 
 # Python
 __pycache__/

@@ -1,0 +1,122 @@
+### verify_smt.py
+==============================================================================
+T1  CAUSAL CONE  (negation expected: unsat)
+==============================================================================
+  [PASS] ring M=9 radius=1, A=[0], n=3  (|cone|=7)                  -> unsat
+  [PASS] ring M=11 radius=1, A=[0], n=4  (|cone|=9)                 -> unsat
+  [PASS] ring M=13 radius=1, A=[0, 5], n=3  (|cone|=12)             -> unsat
+  [PASS] ring M=11 radius=2, A=[0], n=2  (|cone|=9)                 -> unsat
+  [PASS] 2D torus 4x4 (von Neumann), A=[(0, 0)], n=2  (|cone|=11)   -> unsat
+  [PASS] arbitrary graph M=9 seed=1, A=[0], n=3  (|cone|=7)         -> unsat
+  [PASS] arbitrary graph M=10 seed=7, A=[2, 5], n=2  (|cone|=7)     -> unsat
+
+  Sharpness: hypothesis weakened to N^(n-1)(A) -> sat expected
+  [PASS] ring M=9 radius=1, A=[0], n=3  (|cone|=5)                  -> sat
+  [PASS] ring M=11 radius=1, A=[0], n=4  (|cone|=7)                 -> sat
+  [PASS] ring M=13 radius=1, A=[0, 5], n=3  (|cone|=10)             -> sat
+  [PASS] ring M=11 radius=2, A=[0], n=2  (|cone|=5)                 -> sat
+
+  Homogeneous variant (same psi everywhere) -> unsat expected
+  [PASS] ring M=9 radius=1, A=[0], n=3                              -> unsat
+  [PASS] ring M=11 radius=1, A=[0], n=4                             -> unsat
+  [PASS] ring M=13 radius=1, A=[0, 5], n=3                          -> unsat
+
+==============================================================================
+T2  INFORMATION BARRIER  (negation expected: unsat)
+==============================================================================
+  [PASS] ring M=13 radius=1, R=[0], D=[0], n=4, m=2                 -> unsat
+  [PASS] ring M=13 radius=1, R=[0], D=[0], n=5, m=1                 -> unsat
+  [PASS] ring M=15 radius=1, R=[0, 1], D=[0], n=4, m=3              -> unsat
+  [PASS] ring M=13 radius=1, R=[0], D=[3], n=4, m=2                 -> unsat
+  [PASS] ring M=13 radius=1, R=[0], D=[0, 6], n=3, m=1              -> unsat
+  [PASS] 2D torus 5x5 (von Neumann), R=[(0, 0)], D=[(0, 0)], n=3, m=1 -> unsat
+  [PASS] arbitrary graph M=11 seed=3, R=[0], D=[0], n=3, m=1        -> unsat
+
+  Sharpness: witness agreeing only on N^(m-1)(D) -> sat expected
+  (there is then a local rule and a pair of configurations that
+   defeat the predictor: the barrier N^(m)(D) is optimal)
+  [PASS] ring M=13 radius=1, R=[0], D=[0], n=4, m=2                 -> sat
+  [PASS] ring M=13 radius=1, R=[0], D=[0], n=5, m=1                 -> sat
+  [PASS] ring M=15 radius=1, R=[0, 1], D=[0], n=4, m=3              -> sat
+  [PASS] ring M=13 radius=1, R=[0], D=[3], n=4, m=2                 -> sat
+  [PASS] ring M=13 radius=1, R=[0], D=[0, 6], n=3, m=1              -> sat
+
+==============================================================================
+OVERALL: ALL CHECKS PASS
+==============================================================================
+
+### verify_rule110.py
+A. Local facts of rule 110
+     psi(1,1,1) = 0
+     psi(1,1,0) = 1
+     psi(1,0,1) = 1
+     psi(1,0,0) = 0
+     psi(0,1,1) = 1
+     psi(0,1,0) = 1
+     psi(0,0,1) = 1
+     psi(0,0,0) = 0
+   quiescence   psi(0,0,0)=0 : True
+   front        psi(0,0,1)=1 : True
+
+B/C. Sensitivity witness at distance n (rule 110), n = 1..300
+   front invariant verified at every step, n = 1..300
+   witness valid: phi^n(1_(p+n))(p) = 1  and  phi^n(0)(p) = 0
+   distance(p+n, p) = n  =>  rho(n) >= n, and rho(n) <= n (cone)
+   hence rho(n) = n : the cone is saturated.
+
+D. Exact sensitivity radius rho(n), 256 elementary rules, n <= 7
+   saturated cone (rho(n)=n for all n <= 7) : 220 of 256
+   partial propagation (0 < rho(n) < n)         : 32 of 256
+   no propagation (rho(n)=0)                    : 4 of 256 -> [0, 51, 204, 255]
+   is rule 110 saturated? True
+
+   selected rules:
+   rule  | n=1  n=2  n=3  n=4  n=5  n=6  n=7 
+   ------------------------------------------
+   110   | 1    2    3    4    5    6    7   
+   90    | 1    2    3    4    5    6    7   
+   30    | 1    2    3    4    5    6    7   
+   0     | 0    0    0    0    0    0    0   
+   204   | 0    0    0    0    0    0    0   
+   170   | 1    2    3    4    5    6    7   
+   3     | 1    2    2    3    3    4    4   
+   4     | 1    1    1    1    1    1    1   
+
+E. Declared-neighbourhood counterexample (rule 110, declared radius 3)
+   n=1: declared cone radius =  3, sensitivity radius =  1  -> saturated: False
+   n=2: declared cone radius =  6, sensitivity radius =  2  -> saturated: False
+   n=3: declared cone radius =  9, sensitivity radius =  3  -> saturated: False
+   n=4: declared cone radius = 12, sensitivity radius =  4  -> saturated: False
+   n=5: declared cone radius = 15, sensitivity radius =  5  -> saturated: False
+   n=6: declared cone radius = 18, sensitivity radius =  6  -> saturated: False
+   n=7: declared cone radius = 21, sensitivity radius =  7  -> saturated: False
+   The dynamics is identical to rule 110 (psi ignores its arguments
+   at distance 2 and 3), hence Turing-complete, yet the cone is not
+   saturated: Turing-completeness does not imply saturation.
+
+F. Rule 90: small sensitive set, full sensitivity radius
+   n   |S(0,n)|  2^popcount(n)   rho(n)
+   1   2         2               1
+   2   2         2               2
+   3   4         4               3
+   4   2         2               4
+   5   4         4               5
+   6   4         4               6
+   7   8         8               7
+   8   2         2               -
+   9   4         4               -
+   10  4         4               -
+   11  8         8               -
+   12  4         4               -
+   cardinality matches 2^popcount(n) at every n  ->  O(log n) shortcut
+   radius equals n                               ->  no anticipation
+   the two notions are therefore independent.
+
+G. Equivalence classes under reflection and conjugation
+   number of classes            : 88 (expected 88)
+   rho constant on every class  : True
+   saturated / partial / frozen : 72 / 13 / 3
+
+==============================================================================
+OVERALL: ALL CHECKS PASS
+==============================================================================
