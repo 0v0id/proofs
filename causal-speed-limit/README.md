@@ -1,6 +1,6 @@
 # Anticipation Is Bounded by Reach
 
-[![Lean](https://github.com/OWNER/causal-speed-limit/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/causal-speed-limit/actions/workflows/ci.yml)
+[![Lean](https://github.com/0v0id/causal-speed-limit/actions/workflows/ci.yml/badge.svg)](https://github.com/0v0id/causal-speed-limit/actions/workflows/ci.yml)
 [![Paper: CC BY 4.0](https://img.shields.io/badge/paper-CC%20BY%204.0-lightgrey.svg)](LICENSE-CC-BY-4.0.txt)
 [![Code: MIT](https://img.shields.io/badge/code-MIT-blue.svg)](LICENSE-MIT.txt)
 
