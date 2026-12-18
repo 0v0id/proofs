@@ -1,0 +1,6 @@
+name = "causalspeedlimit"
+version = "0.1.0"
+defaultTargets = ["CausalSpeedLimit"]
+
+[[lean_lib]]
+name = "CausalSpeedLimit"

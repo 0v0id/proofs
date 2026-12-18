@@ -1,0 +1,29 @@
+cff-version: 1.2.0
+title: >-
+  Anticipation Is Bounded by Reach: Finite propagation speed, not computational
+  complexity, is what prevents a deterministic system from predicting itself
+message: If you use this work, please cite it as below.
+type: software
+authors:
+  - family-names: "Guillemain d'Echon"
+    given-names: Maxence
+  - name: Claude Opus 5.5
+date-released: 2026-12-18
+version: 0.1.0
+license: MIT
+license-url: https://opensource.org/licenses/MIT
+keywords:
+  - cellular automata
+  - computational irreducibility
+  - causal cone
+  - self-prediction
+  - Lean 4
+  - formal verification
+abstract: >-
+  A machine-checked proof that in a discrete, deterministic, local system an
+  embedded predictive device cannot know the future state of a region before it
+  occurs, unless it reaches spatially beyond that region - and then only by
+  exactly as much as it reaches. The obstruction is finite propagation speed,
+  not computational complexity or Turing-completeness. Formalised in Lean 4
+  without Mathlib and independently checked by SMT with the local rule left
+  uninterpreted.

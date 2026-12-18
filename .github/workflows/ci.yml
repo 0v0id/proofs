@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  lean:
+    name: Lean 4 formalisation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Lean sources
+        uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: "lean"
+          build: true
+          test: false
+          lint: false
+          use-mathlib-cache: false
+
+  verification:
+    name: SMT and exhaustive checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r verification/requirements.txt
+      - name: SMT verification of the general theorems
+        run: python verification/verify_smt.py
+      - name: Exhaustive verification of the Rule 110 instance
+        run: python verification/verify_rule110.py
+
+  paper:
+    name: Paper
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile the paper
+        uses: xu-cheng/latex-action@v3
+        with:
+          root_file: main.tex
+          working_directory: paper
+          latexmk_use_lualatex: false
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paper-pdf
+          path: paper/main.pdf
+          if-no-files-found: error

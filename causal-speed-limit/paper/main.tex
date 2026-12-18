@@ -1,0 +1,986 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{mathpazo}
+\usepackage[margin=3.1cm]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage[nameinlink,capitalise]{cleveref}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{remark}[theorem]{Remark}
+\newtheorem{example}[theorem]{Example}
+
+\newcommand{\Sig}{\Sigma}
+\newcommand{\cone}[1]{N^{(#1)}}
+\newcommand{\dec}{\mathsf{dec}}
+\newcommand{\restr}[2]{#1\!\restriction_{#2}}
+
+\definecolor{leankw}{rgb}{0.1,0.3,0.6}
+\definecolor{leancm}{rgb}{0.35,0.45,0.35}
+\lstdefinelanguage{lean}{
+  morekeywords={theorem,lemma,def,structure,abbrev,namespace,end,intro,induction,
+    with,exact,refine,show,from,fun,by,have,obtain,rcases,rintro,omega,constructor,
+    subst,absurd,funext,rfl,Prop,Type,Nat,Int,Bool,Set,variable},
+  sensitive=true,
+  morecomment=[l]{--},
+  morecomment=[n]{/-}{-/},
+}
+\lstset{
+  language=lean,
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{leankw}\bfseries,
+  commentstyle=\color{leancm}\itshape,
+  columns=flexible,
+  keepspaces=true,
+  breaklines=true,
+  frame=leftline,
+  framesep=6pt,
+  xleftmargin=10pt,
+  literate={→}{{$\rightarrow$}}2 {∀}{{$\forall$}}2 {∃}{{$\exists$}}2
+           {≤}{{$\leq$}}2 {≠}{{$\neq$}}2 {¬}{{$\neg$}}2 {∧}{{$\wedge$}}2
+           {↑}{{$\uparrow$}}1 {φ}{{$\varphi$}}1 {ℤ}{{$\mathbb{Z}$}}1,
+}
+
+\title{\textbf{Anticipation Is Bounded by Reach}\\[0.4em]
+\large Finite propagation speed, not computational complexity,\\
+is what prevents a deterministic system from predicting itself}
+
+\author{Maxence Guillemain d'Echon \and Claude Opus 5.5}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+It is often said that a deterministic system rich enough to support computation
+cannot use that computation to predict its own future. We make this precise and
+prove it. But the proof shows that the usual explanation is wrong. The
+obstruction is not computational complexity, and not Turing-completeness: it is
+the finite speed at which information travels through a local system.
+
+We model a predictor intrinsically, as an arbitrary device occupying a region
+$D$ of the lattice whose state at time $m$ determines the state of a target
+region $R$ at a later time $n$. No computability assumption is placed on the
+device: it may be massively parallel and its readout may be uncomputable. In
+this setting we prove that every cell on which the prediction genuinely depends
+must lie within the causal cone $\cone{m}(D)$. When the system propagates
+information at the maximal geometric speed, this yields a trade-off: writing
+$a = n - m$ for the anticipation gained and $j$ for how far the device reaches
+beyond its target, we obtain $a \le j$. A device contained in the region it
+predicts ($j = 0$) can never answer early. The inequality cannot be improved, since for the shift it is an equality, but reach is necessary, not sufficient:
+converting reach into anticipation is a separate, computational question.
+
+We show the hypothesis is not vacuous: Rule 110, which is Turing-complete,
+saturates its cone, and so do 220 of the 256 elementary cellular automata at
+every horizon we tested. We also show that Turing-completeness neither implies
+nor is implied by the property that does the work, and that anticipation and
+computational shortcutting are genuinely different: Rule 90 admits an
+$O(\log n)$ shortcut yet permits no anticipation whatsoever.
+
+The causal cone, and the sensitivity radius we use to measure propagation, are
+not new: the latter is the finite-horizon form of Shereshevsky's Lyapunov
+exponents for cellular automata. What is new is using them to bound the
+\emph{time at which an internal device can hold an answer}, and the separation
+this exposes between anticipation and computational shortcutting.
+
+The core results (the cone theorem, the information barrier, and the whole Rule 110 instance) are formalised in Lean 4 without Mathlib, and independently
+checked by an SMT solver with the local rule left uninterpreted, so that they
+are established for \emph{all} local rules simultaneously.
+\end{abstract}
+
+\tableofcontents
+
+\section{Introduction}
+
+\subsection{The question}
+
+Imagine a universe that is discrete, deterministic, and local: space is a set of
+cells, each cell holds a state drawn from a fixed alphabet, and at each tick
+every cell updates according to what its neighbours are doing. Cellular automata
+are the standard model. Such a universe can be rich enough to compute: Rule 110,
+an automaton on a line of binary cells with a three-cell neighbourhood, is
+Turing-complete \cite{cook2004}.
+
+Now put an observer \emph{inside} it. The observer is not a god looking in from
+outside; it is itself made of cells, running on the same physics, obeying the
+same update rule. It wants to know the state of some region at a future time,
+and it wants to know it \emph{before} that time arrives. Can it?
+
+The intuition that it cannot is old and widely shared. The usual argument
+invokes self-reference: build a device that reads its own prediction and does
+the opposite, and you get a contradiction in the style of Cantor, Turing, or the
+liar paradox. A second, newer argument invokes computational irreducibility
+\cite{wolfram2002}: some systems have no shortcut, so the only way to know the
+future is to run the system and wait.
+
+Both arguments have real content, but neither is what actually settles the
+question, and the first one is largely a red herring. The diagonal argument
+requires the prediction to be able to influence what is predicted; block that
+feedback loop and it evaporates. The irreducibility argument is about the
+\emph{cost} of computing, which, as we shall see, is a different quantity
+from the \emph{time at which an answer can exist}.
+
+\subsection{The result, informally}
+
+Here is what is actually true, and why.
+
+Fix a target region $R$ and a horizon $n$. By locality, the state of $R$ at time
+$n$ depends only on the cells within $n$ steps of $R$: the causal cone. That is
+a familiar upper bound on influence. The question nobody asks is the opposite
+one: do the cells at the \emph{edge} of that cone genuinely matter? In most
+systems they do: flipping a single cell $n$ sites away really does change the
+answer at $R$ after $n$ steps. Call such a system \emph{saturated}.
+
+Now consider any device sitting in a region $D$, whose state at time $m$ is
+supposed to encode the answer. The device is itself a physical object inside the
+same local dynamics, so its own state at time $m$ depends only on cells within
+$m$ steps of $D$. If a cell matters for the answer but lies outside $\cone{m}(D)$,
+the device cannot possibly have taken it into account, and it will be wrong on
+some pair of configurations.
+
+Putting these together: the device must \emph{reach} every cell that matters.
+In a saturated system the cells that matter extend to distance $n$ from the
+target. So if the device sits inside its target, it needs $m \ge n$: no
+anticipation at all. And if the device extends $j$ cells beyond the target, it
+can anticipate by at most $j$ steps.
+
+\begin{quote}
+\emph{Anticipation is not impossible. It is purchased. To gain $a$ steps of
+advance warning, a device must reach at least $a$ cells further out. One cell of
+reach buys at most one step of warning, and never more.}
+\end{quote}
+
+Reach is necessary but not sufficient. In the simplest saturated system, the
+shift, one cell of reach does buy exactly one step (\cref{prop:attained}), so the
+inequality cannot be improved; but whether a given system lets a device turn its
+reach into actual foreknowledge is a question about computation, not geometry,
+and we leave it open.
+
+The bound itself is a statement about signalling delay, not about computation. It
+holds for a device of unlimited computational power, including one whose readout
+is not a computable function at all. That is why it can be proved outright, while
+the corresponding statement about computational shortcuts cannot: establishing
+the latter would require separating complexity classes.
+
+\subsection{Three findings that reframe the problem}
+
+\paragraph{Turing-completeness is not the relevant hypothesis.}
+Take Rule 110 and simply \emph{declare} a neighbourhood of radius $3$ instead of
+$1$. The locality axiom is still satisfied, since the local rule is allowed to ignore its distant arguments, so the dynamics, and hence the computational
+power, are unchanged. But the declared cone now has radius $3n$ while influence
+still travels at radius $n$: saturation is lost without any change in computational
+strength (\cref{prop:declared}). The converse fails too: the shift is saturated
+and is plainly not universal. The two properties are logically independent, and
+saturation is established by reasoning about the transition table, two of whose entries suffice for Rule 110, with no reference to computation at all.
+
+\paragraph{Anticipation and computational shortcutting come apart.}
+Rule 90, whose local rule sends a neighbourhood $(a,b,c)$ to the exclusive-or of
+its two outer cells, is as reducible as a non-trivial automaton
+can be: when $n$ is a power of two, the value of a cell after $n$ steps depends
+on exactly \emph{two} cells, and can be computed in $O(\log n)$ arithmetic
+operations. By any reasonable standard it has a shortcut. Yet its sensitivity
+radius is exactly $n$, because the two cells that matter are precisely the two extremities of the cone, so no device inside its target can anticipate by a
+single step (\cref{prop:rule90}). A shortcut saves \emph{computation}, not
+\emph{advance}.
+
+\paragraph{Modelling the predictor as a Turing machine was hiding the mechanism.}
+If one insists that the predictor be a single-tape Turing machine, one obtains a
+genuine lower bound, since the head must visit every tape cell the answer depends on, but that bound is governed by the \emph{cardinality} of the sensitive set
+and disappears for a parallel device. The bound that survives is governed by its
+\emph{radius}. Dropping the Turing machine therefore yields a theorem that is
+both simpler and strictly stronger.
+
+\subsection{Relation to existing work}\label{sec:related}
+
+None of the ingredients is new; the combination and its consequence are.
+
+\paragraph{The causal cone.} That a local map has finite propagation speed is
+folklore, and its formal basis for cellular automata is the Curtis--Hedlund--Lyndon
+theorem \cite{hedlund1969}. In the continuous setting it is the classical domain
+of dependence of a hyperbolic equation \cite{cfl1928}; in automata theory the
+same cone supplies the standard lower bounds on real-time language recognition,
+where a cell cannot decide before the input has had time to reach it.
+\Cref{thm:cone} adds nothing to any of this.
+
+What those settings have in common is that the computer sits \emph{outside} the
+system it is predicting, so the cone constrains only which data must be gathered.
+The step taken here is to put the device inside. Its own state is then subject to
+its own cone, and a constraint on data becomes a constraint on \emph{time}: the
+answer cannot be anywhere in the device before the relevant information has
+reached it. We have not found this step taken in the literature, though we make
+that claim only about the sources we have looked at.
+
+\paragraph{The sensitivity radius.} \Cref{def:sens} is, up to normalisation, the
+finite-horizon version of the \emph{Lyapunov exponents} that Shereshevsky
+introduced for one-dimensional cellular automata \cite{shereshevsky1992}: these
+measure the asymptotic speed $\lim_n \rho(n)/n$ at which a one-sided perturbation
+spreads, and are bounded above by the radius $r$ of the automaton, exactly as
+$\rho(R,n) \le n$ here. ``Saturation'' is the statement that the exponent attains
+its maximum. We make no claim to this notion. Our contribution is to observe that
+it controls something it has not previously been used for: not how chaotic the
+system is, but \emph{how early an embedded device can possibly hold the answer}.
+
+\paragraph{Self-reference and inference devices.} The diagonal route to
+impossibility, in which a device reads its own forecast and falsifies it, has been developed in general form by Wolpert \cite{wolpert2008}, whose ``inference
+devices'' yield impossibility results independent of the physical laws assumed.
+That route needs the forecast to be able to influence what is forecast. Ours needs
+no such feedback, no self-reference and no diagonalisation; and where the diagonal
+argument gives an outright impossibility, ours gives a quantitative exchange rate
+between reach and anticipation.
+
+\paragraph{Computational irreducibility.} Wolfram's notion \cite{wolfram2002} and
+its rigorous counterpart, the $\mathsf{P}$-completeness of cellular-automaton
+prediction \cite{griffeath1996}, concern the cost of computing the future. So does
+the careful formalisation of Zwirn and Delahaye \cite{zwirn2013}, in which an
+object is irreducible when no machine computing its $n$th state beats direct
+simulation; timing relative to the event never enters. Israeli and Goldenfeld
+\cite{israeli2004} give an independent reason to be wary of irreducibility as a
+measure of complexity, by coarse-graining irreducible rules into reducible ones.
+\Cref{sec:shortcut} shows that cost is a different quantity from the one we bound,
+and \cref{sec:scope} explains why the two should not be conflated.
+
+\paragraph{Acceleration theorems.} Cellular automata do admit linear acceleration
+results, in which a language recognised in time $t$ by one automaton is
+recognised in time roughly $t/k$ by another built for the purpose. These do not
+bear on the present question: they construct a \emph{different} automaton, whereas
+our device runs inside the one it is predicting, under the same local rule and
+the same clock.
+
+\subsection{What is proved, and how it is checked}
+
+\Cref{sec:framework,sec:cone,sec:predictor,sec:barrier,sec:tradeoff} develop the
+general theory; everything there is elementary and makes no computability
+assumptions. \Cref{sec:rule110} verifies the hypotheses on Rule 110 and shows
+saturation is generic. \Cref{sec:shortcut,sec:turing,sec:sequential} delimit the
+result. \Cref{sec:scope} states what remains open.
+
+All general theorems are formalised in Lean 4 without Mathlib, and are
+independently checked by the Z3 SMT solver with each cell's local rule left as
+an \emph{uninterpreted function}, so that the solver establishes them for all
+local rules at once, homogeneous or not. The Rule 110 facts are verified by
+exhaustive finite computation. \Cref{sec:verification} and
+\cref{app:lean} give details; the companion repository holds the sources.
+
+\section{Framework}\label{sec:framework}
+
+\begin{definition}[Local system]\label{def:local}
+Let $L$ be a set of \emph{cells} and $\Sig$ a set of \emph{states}; elements of
+$\Sig^L$ are \emph{configurations}. Let $N : L \to \mathcal{P}(L)$ assign to each
+cell its \emph{neighbourhood}. A map $\varphi : \Sig^L \to \Sig^L$ is
+\emph{local for $N$} if for all $x, y \in \Sig^L$ and all $p \in L$,
+\[
+  \restr{x}{N(p)} = \restr{y}{N(p)} \;\Longrightarrow\; \varphi(x)(p) = \varphi(y)(p).
+\]
+\end{definition}
+
+Nothing else is assumed. $L$ may be infinite; $N(p)$ need not be finite,
+symmetric, or reflexive; $\varphi$ need not be computable; and the local rule may
+differ from cell to cell. Every result below is proved at this level of
+generality, which is why it also applies to the homogeneous cellular automata of
+the classical theory.
+
+The condition above is equivalent to requiring, for each $p$, a
+\emph{local transition function} $\psi_p : \Sig^{N(p)} \to \Sig$ with
+$\varphi(x)(p) = \psi_p(\restr{x}{N(p)})$: the implication says exactly that
+$\varphi(x)(p)$ is a function of $\restr{x}{N(p)}$. We use the implication form
+in proofs and the function form when exhibiting a rule, writing $\psi$ for the
+common value of the $\psi_p$ when the system is homogeneous. Note that $\psi_p$
+is \emph{allowed to ignore} some of its arguments; \cref{prop:declared} turns on
+this point.
+
+\begin{definition}[Causal cone]\label{def:cone}
+\[
+  \cone{0}(p) = \{p\}, \qquad
+  \cone{n+1}(p) = \bigcup_{q \in \cone{n}(p)} N(q), \qquad
+  \cone{n}(A) = \bigcup_{p \in A} \cone{n}(p).
+\]
+\end{definition}
+
+\paragraph{Notation.} For $A \subseteq L$ we write $\restr{x}{A}$ for the
+restriction of a configuration $x$ to $A$, and $\Sig^{A}$ for the set of maps
+$A \to \Sig$; $\restr{x}{A} = \restr{y}{A}$ thus abbreviates ``$x(q) = y(q)$ for
+every $q \in A$''. We write $\varphi^n$ for the $n$-fold composite of $\varphi$,
+with $\varphi^0 = \mathrm{id}$.
+
+When $\Sig$ has a distinguished \emph{quiescent} state $0$, we write $\mathbf{0}$
+for the configuration that is $0$ everywhere, and, when $\Sig = \{0,1\}$,
+$\mathbb{1}_{\{q\}}$ for the configuration equal to $1$ at $q$ and to $0$
+elsewhere. The symbol $\oplus$ denotes addition modulo $2$.
+
+When $N$ is reflexive and symmetric it induces a graph metric $d$ on $L$: $d(p,q)$
+is the number of edges on a shortest path from $p$ to $q$, where $p$ and $q$ are
+adjacent when $q \in N(p)$. We extend it to sets by
+$d(q, A) := \inf_{p \in A} d(q, p)$, so that
+$\cone{n}(A) = \{\, q \in L : d(q,A) \le n \,\}$, the ball of radius $n$ around
+$A$. We use $d$ only in \cref{sec:tradeoff}, where reflexivity and symmetry are
+assumed; everything before that is metric-free.
+
+\section{The causal cone determines the future}\label{sec:cone}
+
+\begin{theorem}[Causal cone]\label{thm:cone}
+Let $\varphi$ be local for $N$. For all $n \in \mathbb{N}$, all
+$x, y \in \Sig^L$ and all $A \subseteq L$,
+\[
+  \restr{x}{\cone{n}(A)} = \restr{y}{\cone{n}(A)}
+  \;\Longrightarrow\;
+  \restr{\varphi^n(x)}{A} = \restr{\varphi^n(y)}{A}.
+\]
+\end{theorem}
+
+\begin{proof}
+It suffices to treat $A = \{p\}$, since $\cone{n}(p) \subseteq \cone{n}(A)$ for
+$p \in A$. We induct on $n$, writing $\varphi^{n+1}(x) = \varphi^n(\varphi(x))$.
+
+For $n = 0$ the hypothesis gives $x(p) = y(p)$ and $\varphi^0 = \mathrm{id}$.
+
+For the inductive step, apply the induction hypothesis to $\varphi(x)$ and
+$\varphi(y)$: it suffices to show $\varphi(x)(q) = \varphi(y)(q)$ for every
+$q \in \cone{n}(p)$. By locality it suffices that $x(r) = y(r)$ for every
+$r \in N(q)$. But $q \in \cone{n}(p)$ and $r \in N(q)$ give $r \in \cone{n+1}(p)$
+by \cref{def:cone}, so the hypothesis applies.
+\end{proof}
+
+\begin{lemma}[Monotonicity]\label{lem:mono}
+If $N$ is reflexive then $\cone{n}(A) \subseteq \cone{n'}(A)$ for $n \le n'$.
+\end{lemma}
+
+\begin{proof}
+If $q \in \cone{n}(p)$ then $q \in N(q)$ gives $q \in \cone{n+1}(p)$; induct on
+$n' - n$.
+\end{proof}
+
+\begin{remark}[The direction of the statement]\label{rem:direction}
+\Cref{thm:cone} is an upper bound on influence: cells outside the cone
+\emph{cannot} affect $A$. It grants the predictor a \emph{permission}, namely to ignore everything else, and note that it is purely geometric: it is read off
+the neighbourhood graph without ever consulting the local rule. An impossibility
+result needs the opposite kind of statement, a lower bound saying that some cell
+\emph{does} affect $A$; that is an \emph{obligation} on the predictor, it depends
+on the rule, and it is supplied in \cref{sec:tradeoff}.
+\end{remark}
+
+\section{Internal predictors}\label{sec:predictor}
+
+We now say what it means for a system to predict itself. The definition is the
+pivot of the paper, so we motivate it before stating it.
+
+A predictor is a physical thing inside the system. It occupies some region. At
+some moment, the answer must be \emph{there}, readable off the state of that
+region. Anything else about it is irrelevant to the question of \emph{when} the
+answer can exist. So we keep exactly that: a region, a time, and a readout.
+
+\begin{definition}[Internal predictor]\label{def:predictor}
+Fix a \emph{target region} $R \subseteq L$. A \emph{predictor for $R$} is a
+triple $P = (D, m, \dec)$ where $D \subseteq L$ is the \emph{compute region},
+$m \in \mathbb{N}$ is the \emph{answer time}, and
+$\dec : \Sig^{D} \to \Sig^{R}$ is the \emph{readout}, an arbitrary function.
+
+$P$ \emph{predicts} $R$ at \emph{horizon} $n$ if
+\[
+  \forall x \in \Sig^L : \quad
+  \dec\!\left(\restr{\varphi^m(x)}{D}\right) = \restr{\varphi^n(x)}{R}.
+\]
+$P$ \emph{anticipates} if $m < n$.
+\end{definition}
+
+\begin{remark}[Why this is the right definition]
+Three points deserve emphasis.
+
+\emph{No computability assumption.} $\dec$ is an arbitrary function. The results
+below therefore hold for a massively parallel device, for an oracle machine, and
+for a readout that is not computable at all. This makes the impossibility
+theorems correspondingly stronger.
+
+\emph{Turing-machine predictors are a special case.} Suppose a Turing machine
+$T$ is simulated inside the system on a region $R_P$, with time factor $k$
+(one machine step per $k$ steps of $\varphi$), halting after $\tau$ steps. Then
+its answer is inscribed in $R_P$ at time $m = k\tau$, and $\dec$ is the decoding
+of the output tape. The condition ``$k\tau < n$'' is exactly ``$m < n$''. Nothing
+is lost by abstracting away the machine; what is gained is that the theorem no
+longer secretly depends on the machine being sequential.
+
+\emph{Anticipation, not efficiency.} $m < n$ says the answer is physically
+present in the system strictly before the predicted event. That is the honest
+formalisation of foreknowledge. It is \emph{not} the same as beating direct
+simulation in cost, and \cref{sec:shortcut} shows the two notions genuinely
+differ.
+\end{remark}
+
+\section{The information barrier}\label{sec:barrier}
+
+\begin{theorem}[Information barrier]\label{thm:barrier}
+Let $P = (D, m, \dec)$ predict $R$ at horizon $n$. Then for all
+$x, y \in \Sig^L$,
+\[
+  \restr{x}{\cone{m}(D)} = \restr{y}{\cone{m}(D)}
+  \;\Longrightarrow\;
+  \restr{\varphi^n(x)}{R} = \restr{\varphi^n(y)}{R}.
+\]
+\end{theorem}
+
+\begin{proof}
+By \cref{thm:cone} applied to the region $D$ at horizon $m$, the hypothesis
+gives $\restr{\varphi^m(x)}{D} = \restr{\varphi^m(y)}{D}$. Applying $\dec$,
+\[
+  \restr{\varphi^n(x)}{R}
+  = \dec\!\left(\restr{\varphi^m(x)}{D}\right)
+  = \dec\!\left(\restr{\varphi^m(y)}{D}\right)
+  = \restr{\varphi^n(y)}{R}. \qedhere
+\]
+\end{proof}
+
+That is the entire mathematical content of the paper. Everything that follows is
+exploitation. The statement says something simple and slightly deflationary: a
+predictor is itself subject to the causal cone, so whatever it ``knows'' at time
+$m$ was assembled from a bounded neighbourhood of itself. Computational power is
+irrelevant to this; the device cannot be cleverer than its own light cone.
+
+\begin{corollary}[Non-predictability]\label{cor:nopred}
+Let $R, D \subseteq L$ and $m, n \in \mathbb{N}$. Suppose there exist
+$x, y \in \Sig^L$ with $\restr{x}{\cone{m}(D)} = \restr{y}{\cone{m}(D)}$ but
+$\restr{\varphi^n(x)}{R} \ne \restr{\varphi^n(y)}{R}$. Then \emph{no} predictor
+of the form $(D, m, \cdot)$ predicts $R$ at horizon $n$, whatever the readout.
+\end{corollary}
+
+\begin{remark}[Restricting the admissible configurations]\label{rem:relative}
+\Cref{def:predictor} demands correctness on all of $\Sig^L$. One might object
+that a real device only has to be right on the configurations that actually
+occur: those of finite support, say, or those in some subshift or in a set of
+full measure. Everything relativises. Fix $X \subseteq \Sig^L$ and ask only that
+$\dec(\restr{\varphi^m(x)}{D}) = \restr{\varphi^n(x)}{R}$ for $x \in X$.
+\Cref{thm:barrier} and \cref{cor:nopred} then hold verbatim for $x, y \in X$,
+and \cref{thm:tradeoff} holds with $S(R,n)$ replaced by the set of cells
+admitting a witness pair inside $X$.
+
+Restricting $X$ can only shrink that set, so the bound weakens, which makes it
+worth noting that our Rule 110 witnesses are $\mathbf{0}$ and
+$\mathbb{1}_{\{p+n\}}$, both of finite support. \Cref{cor:r110} therefore
+survives the most natural restriction of all.
+\end{remark}
+
+\section{Sensitivity, saturation, and the space--time trade-off}\label{sec:tradeoff}
+
+\Cref{cor:nopred} needs a witness. We therefore introduce the notion that
+supplies one, the lower bound promised in \cref{rem:direction}.
+
+\begin{definition}[Sensitivity]\label{def:sens}
+A cell $q \in L$ is \emph{sensitive} for $(R, n)$ if there exist
+$x, y \in \Sig^L$ differing \emph{only} at $q$ with
+$\restr{\varphi^n(x)}{R} \neq \restr{\varphi^n(y)}{R}$. Write $S(R,n)$ for the
+set of such cells.
+
+Assume $N$ reflexive and symmetric, with induced graph metric $d$. The
+\emph{sensitivity radius} is
+\[
+  \rho(R,n) \;:=\; \sup\{\, d(q, R) \;:\; q \in S(R,n) \,\},
+\]
+with the convention $\sup \emptyset = 0$, so that a system in which nothing
+propagates has $\rho = 0$.
+By \cref{thm:cone}, $S(R,n) \subseteq \cone{n}(R)$ and hence $\rho(R,n) \le n$.
+The system is \emph{saturated at $(R,n)$} if $\rho(R,n) = n$, i.e.\ if influence
+actually reaches the edge of the cone.
+\end{definition}
+
+\begin{theorem}[Space--time trade-off]\label{thm:tradeoff}
+Let $P = (D, m, \dec)$ predict $R$ at horizon $n$. Then
+\[
+  S(R,n) \subseteq \cone{m}(D),
+  \qquad\text{equivalently}\qquad
+  d(q, D) \le m \ \text{ for every } q \in S(R,n).
+\]
+Writing $j := \sup_{c \in D} d(c, R)$ for the \emph{reach} of the device beyond
+its target, it follows that
+\[
+  m \;\ge\; \rho(R,n) - j.
+\]
+If moreover the system is saturated at $(R,n)$, then the \emph{anticipation}
+$a := n - m$ satisfies
+\[
+  \boxed{\;a \;\le\; j\;}
+\]
+In particular, a device contained in its own target ($D \subseteq R$, so $j = 0$)
+satisfies $m \ge n$: it can never answer early.
+\end{theorem}
+
+\begin{proof}
+Let $q \in S(R,n)$ with witnesses $x, y$. If $q \notin \cone{m}(D)$, then $x$ and
+$y$ agree on $\cone{m}(D)$, since they differ only at $q$, so \cref{thm:barrier}
+forces $\restr{\varphi^n(x)}{R} = \restr{\varphi^n(y)}{R}$, contradicting the
+choice of $q$. Hence $q \in \cone{m}(D)$, i.e.\ $d(q,D) \le m$.
+
+For the bound, pick $c \in D$ realising $d(q,D)$; the triangle inequality gives
+$d(q,R) \le d(q,c) + d(c,R) \le m + j$. Taking the supremum over
+$q \in S(R,n)$ yields $\rho(R,n) \le m + j$. Under saturation $\rho(R,n) = n$,
+so $n \le m + j$, i.e.\ $a = n - m \le j$.
+\end{proof}
+
+\begin{remark}[Reading the result]
+The trade-off has a clean physical reading. Information about the far edge of the
+cone has not yet arrived at the device; the only way to have it early is to go
+and get it, which means occupying cells further out. Each cell of extra reach
+buys \emph{at most} one step of advance warning. A system is therefore its own
+fastest forecaster, and the only way to beat it is to stop being contained in it.
+\end{remark}
+
+\Cref{thm:tradeoff} bounds anticipation from above; it does not promise that the
+bound is achievable, and in general it is not, since turning reach into
+foreknowledge still requires computing the answer. But the inequality cannot be
+tightened, because the simplest saturated system meets it exactly.
+
+\begin{proposition}[The bound is attained]\label{prop:attained}
+Let $\varphi$ be the shift on $\Sig^{\mathbb{Z}}$ with $N(p) = \{p-1,p,p+1\}$ and
+$\psi(a,b,c) = c$, so that $\varphi^n(x)(p) = x(p+n)$. It is saturated at every
+$(\{p\},n)$, and for every $j \le n$ the predictor
+\[
+  D = \{p + j\}, \qquad m = n - j, \qquad \dec = \mathrm{id}
+\]
+predicts $\{p\}$ at horizon $n$, with reach $j$ and anticipation $a = j$. Hence
+$a \le j$ holds with equality, and no bound of the form $a \le f(j)$ with
+$f(j) < j$ can be valid in general.
+\end{proposition}
+
+\begin{proof}
+$S(\{p\},n) = \{p+n\}$ and $d(p+n,p) = n$, so $\rho(\{p\},n) = n$: the system is
+saturated. For the predictor, $\restr{\varphi^{m}(x)}{D}$ is the single value
+$\varphi^{n-j}(x)(p+j) = x(p + j + n - j) = x(p+n) = \varphi^{n}(x)(p)$, which is
+exactly $\restr{\varphi^n(x)}{R}$. Finally $j = d(p+j, p)$ and
+$a = n - m = j$.
+\end{proof}
+
+\begin{remark}[Necessary, not sufficient]
+The shift is the degenerate case: there is nothing to compute, so reach converts
+into anticipation with no loss. For a system such as Rule 110 the question of
+whether a device of reach $j$ can actually anticipate by $j$ steps is open, and
+is the computational question discussed in \cref{sec:scope}. What
+\cref{thm:tradeoff} settles is only the direction that geometry can settle: no
+device ever anticipates by more than its reach.
+\end{remark}
+
+\section{A verified instance: Rule 110}\label{sec:rule110}
+
+An impossibility theorem is worthless if its hypothesis is never met. We verify
+saturation on a Turing-complete automaton, and then show it is the typical case.
+
+Rule 110 is the elementary cellular automaton on $L = \mathbb{Z}$,
+$\Sig = \{0,1\}$, $N(p) = \{p-1, p, p+1\}$, with local rule
+\[
+\begin{array}{llll}
+\psi(1,1,1)=0, & \psi(1,1,0)=1, & \psi(1,0,1)=1, & \psi(1,0,0)=0,\\
+\psi(0,1,1)=1, & \psi(0,1,0)=1, & \psi(0,0,1)=1, & \psi(0,0,0)=0.
+\end{array}
+\]
+It is Turing-complete \cite{cook2004}; we import that fact and do not reprove it.
+Note that it plays no role in what follows. It is quoted only to show that the
+systems covered by our theorem include computationally universal ones.
+
+\begin{lemma}[Left front]\label{lem:front}
+If $x$ has a leftmost $1$ at position $\ell$, that is, $x(\ell) = 1$ and $x(j) = 0$ for all $j < \ell$, then $\varphi(x)$ has a leftmost $1$ at
+position $\ell - 1$.
+\end{lemma}
+
+\begin{proof}
+Two entries of the table, and nothing else. For $j < \ell - 1$ the three cells
+$j-1, j, j+1$ all lie strictly left of $\ell$, hence are $0$, and
+$\psi(0,0,0) = 0$. For $j = \ell - 1$ the neighbourhood is
+$(x(\ell-2), x(\ell-1), x(\ell)) = (0,0,1)$ and $\psi(0,0,1) = 1$.
+\end{proof}
+
+\begin{theorem}[Rule 110 saturates its cone]\label{thm:r110sat}
+For every $p \in \mathbb{Z}$ and every $n \ge 1$, the cell $p+n$ is sensitive for
+$(\{p\}, n)$. Hence $\rho(\{p\}, n) = n$.
+\end{theorem}
+
+\begin{proof}
+Take $x := \mathbf{0}$ and $y := \mathbb{1}_{\{p+n\}}$; they differ only at
+$p+n$. Since $\psi(0,0,0) = 0$ we have $\varphi(\mathbf{0}) = \mathbf{0}$ and so
+$\varphi^n(x)(p) = 0$. The configuration $y$ has leftmost $1$ at $p+n$, so by
+\cref{lem:front} and induction $\varphi^n(y)$ has leftmost $1$ at $p$, giving
+$\varphi^n(y)(p) = 1$. The futures differ at $p$ and $d(p+n, p) = n$; combined
+with $\rho \le n$ from \cref{def:sens}, we get $\rho = n$.
+\end{proof}
+
+\begin{corollary}[No anticipation in Rule 110]\label{cor:r110}
+No predictor $(D, m, \dec)$ with $D \subseteq \{p\}$ predicts cell $p$ at horizon
+$n$ with $m < n$. More generally, any predictor of $p$ at horizon $n$ answering
+at time $m$ must occupy a cell $c$ with $c \ge p + n - m$: to anticipate by $a$
+steps it must reach $a$ cells further out.
+\end{corollary}
+
+\begin{remark}[Saturation is generic]\label{rem:generic}
+We computed the \emph{exact} sensitivity radius of all $256$ elementary cellular
+automata for $n \le 7$, by complete enumeration of the $2^{2n+1}$ configurations
+of the cone. The outcome:
+
+\begin{center}
+\begin{tabular}{lrl}
+\toprule
+class & count & examples \\
+\midrule
+saturated, $\rho(n) = n$ & \textbf{220} / 256 & 30, 90, 110, 170 \\
+partial propagation, $0 < \rho(n) < n$ & 32 & 3 ($\rho \approx n/2$), 4 and 12 ($\rho = 1$) \\
+no propagation, $\rho(n) = 0$ & 4 & 0, 51, 204, 255 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Since $\rho$ is invariant under the two standard symmetries of elementary rules (left--right reflection and $0\!\leftrightarrow\!1$ conjugation), as the computation confirms, the count is better reported up to those symmetries: of
+the $88$ equivalence classes, $72$ are saturated, $13$ propagate partially and
+$3$ are frozen.
+
+Saturation is thus the large majority case, and the four frozen rules are
+exactly those whose transition does not consult its neighbours at all. Two
+caveats. First, the classification above is established only for $n \le 7$:
+``saturated'' there means ``saturated at every horizon tested''. Proving it for
+all $n$ requires an argument, as in \cref{thm:r110sat}, not a computation.
+Second, saturation is a property of the dynamics, established by reasoning about
+the transition table, two of whose entries suffice for Rule 110, and it makes no reference to computation.
+\end{remark}
+
+\section{Anticipation is not computational shortcutting}\label{sec:shortcut}
+
+This section isolates what we take to be the most instructive consequence of the
+analysis.
+
+\begin{proposition}[Rule 90 separates the two notions]\label{prop:rule90}
+Let $\varphi$ be Rule 90, $\psi(a,b,c) = a \oplus c$. Then
+\[
+  \varphi^n(x)(p) \;=\; \bigoplus_{\;i \,:\, \binom{n}{i} \text{ odd}} x(p - n + 2i),
+\]
+so the number of cells the answer depends on is the number of odd entries in row
+$n$ of Pascal's triangle, namely $2^{s_2(n)}$ by Kummer's theorem, where $s_2(n)$
+is the number of $1$s in the binary expansion of $n$. When $n$ is a power of two
+this is $2$, and the two relevant cells are $p - n$ and $p + n$. Since
+$\binom{n}{0}$ and $\binom{n}{n}$ are odd for every $n$, the extremities
+$p \pm n$ are always among them, so $\rho(\{p\}, n) = n$ for all $n$.
+\end{proposition}
+
+So Rule 90 is as computationally reducible as a non-trivial automaton can be:
+when $n = 2^k$ the value of a cell after $n$ steps is the XOR of two cells, and
+the general case is $O(\log n)$ arithmetic by Lucas's theorem. It has a
+shortcut by any standard. And yet, by \cref{thm:tradeoff}, no device contained in
+$\{p\}$ can anticipate by a single step, because the cells it needs include
+the two extremities of the cone, and the information from them has not arrived.
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+ & governed by & nature of the question \\
+\midrule
+anticipation: \emph{when} can the answer exist? & the \emph{radius} $\rho(R,n)$ & geometric, provable \\
+shortcutting: \emph{how costly} is the answer? & $|S(R,n)|$, and $\varphi$ itself & complexity-theoretic, open \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+This also vindicates the choice of $m < n$, equivalently $k\tau < n$, as the
+definition of acceleration, over a condition of the form
+$\tau = o(\text{cost of direct simulation})$. The latter measures resource
+savings; only the former measures foreknowledge.
+
+\section{What Turing-completeness does and does not give}\label{sec:turing}
+
+\begin{proposition}[Turing-completeness does not imply saturation]\label{prop:declared}
+There is a Turing-complete local system that is not saturated at any $(\{p\}, n)$
+with $n \ge 1$.
+\end{proposition}
+
+\begin{proof}
+Take Rule 110 and declare the neighbourhood $N(p) = \{p-3, \ldots, p+3\}$.
+\Cref{def:local} is satisfied: there is a map
+$\psi' : \Sig^{N(p)} \to \Sig$ realising $\varphi$, namely the one that ignores
+its arguments at distance $2$ and $3$. The dynamics $\varphi$ is unchanged, so
+the system is Turing-complete. But now $\cone{n}(p)$ has radius $3n$ while
+the sensitivity radius is still $n$ by \cref{thm:r110sat}, so
+$\rho(\{p\},n) = n < 3n$.
+\end{proof}
+
+The converse implication fails just as plainly: the shift of
+\cref{prop:attained} is saturated at every $(\{p\},n)$, and its orbit is a
+translation, so everything about it is decidable and it is certainly not
+universal. The two properties are therefore logically independent: $\cone{n}$ is
+a \emph{declared} geometry while Turing-completeness is a \emph{computational}
+property, and any argument deriving one from the other is crossing a gap that is
+not there to be crossed.
+
+What Turing-completeness does rule out is $\rho$ being uniformly bounded. Suppose
+$\rho(\{p\},n) \le B$ for all $n$. A function fails to depend on a coordinate
+exactly when no single change at that coordinate ever alters its value, so each
+$x \mapsto \varphi^n(x)(p)$ is then a function of $\restr{x}{\cone{B}(p)}$ alone:
+every iterate is local of radius $B$. For a one-dimensional homogeneous cellular
+automaton that is precisely equicontinuity, and equicontinuous cellular automata
+are eventually periodic \cite{kurka1997}, hence cannot support universal
+computation. So universality forces $\rho$ to be unbounded, but it does not
+force $\rho(n)/n \to 1$, which is what \cref{thm:tradeoff} actually needs.
+
+\begin{remark}[Retrospective diagnosis]
+The original intuition, that ``a system rich enough to compute cannot predict itself'', is correct in its conclusion and wrong in its attribution. What
+prevents self-prediction is propagation delay. Turing-completeness was serving
+as a rough proxy for a far more elementary property: that the system actually
+transmits information.
+\end{remark}
+
+\section{The sequential refinement}\label{sec:sequential}
+
+For completeness we record what the Turing-machine model does contribute, once
+it is correctly situated: a bound of a different type, on cost rather than on
+timing.
+
+Fix a configuration $x$ and let $S_x(R,n)$ be the set of cells $q$ such that
+modifying $x$ at $q$ alone changes $\restr{\varphi^n(x)}{R}$. This is the
+pointwise version of \cref{def:sens}, which quantifies over $x$, so
+$S(R,n) = \bigcup_x S_x(R,n)$. Throughout, $T$ is a single-tape Turing machine
+computing $x \mapsto \restr{\varphi^n(x)}{R}$ from an input tape holding
+$\restr{x}{\cone{n}(R)}$, one tape cell per lattice cell, and $\tau_T$ is its
+running time on that input.
+
+\begin{lemma}[The head must visit every sensitive cell]\label{lem:visit}
+If the head of $T$ never visits the tape cell encoding $q$ during the run on
+$x$, then $q \notin S_x(R,n)$.
+\end{lemma}
+
+\begin{proof}
+Let $y$ differ from $x$ at $q$ alone. If the head never visits that cell, the
+runs on $x$ and on $y$ coincide step by step, with the same state, the same head
+position and the same symbol read at every stage, by induction on the number of
+steps: the symbol written is placed at the head, which is never $q$, so the two
+tapes go on agreeing away from $q$. The two runs therefore produce the same
+output, whence $\restr{\varphi^n(x)}{R} = \restr{\varphi^n(y)}{R}$.
+\end{proof}
+
+The head is itself a local object, moving at most one cell per step, so it has a
+light cone of its own; \cref{lem:visit} turns that into a lower bound on running
+time. This is the sequential counterpart of \cref{thm:tradeoff}, and it is the
+form in which the result is formalised.
+
+\begin{theorem}[Sequential light cone]\label{thm:seq}
+Let $h_0$ be the initial head position. Then
+\[
+  \tau_T \;\ge\; \sup\{\, |q - h_0| \;:\; q \in S_x(R,n) \,\}.
+\]
+\end{theorem}
+
+\begin{proof}
+Let $q \in S_x(R,n)$. By \cref{lem:visit} the head is at $q$ at some step
+$k \le \tau_T$. Moving at most one cell per step it satisfies
+$|h_k - h_0| \le k$, so $|q - h_0| \le k \le \tau_T$.
+\end{proof}
+
+\begin{proposition}[Sequential cardinality bound]\label{prop:seqcard}
+$\tau_T \ge |S_x(R,n)| - 1$.
+\end{proposition}
+
+\begin{proof}
+By \cref{lem:visit} the head visits every cell of $S_x(R,n)$, and moving one
+cell per step it occupies at most $\tau_T + 1$ distinct positions.
+\end{proof}
+
+\Cref{prop:seqcard} is governed by the \emph{cardinality} of the sensitive set,
+where \cref{thm:tradeoff} is governed by its \emph{radius}, and
+\cref{prop:rule90} shows that the two can diverge as widely as possible:
+bounded cardinality with full radius. Both sequential bounds vanish for a
+parallel device, whereas \cref{thm:tradeoff} does not, which is precisely why
+the latter is the main theorem and these are footnotes.
+
+\section{Scope and open problems}\label{sec:scope}
+
+\paragraph{What is established.} \Cref{thm:cone,thm:barrier,thm:tradeoff} and
+\cref{cor:nopred} are elementary, assume no computability, and hold for
+arbitrary devices. \Cref{thm:r110sat} and \cref{cor:r110} instantiate them on a
+Turing-complete automaton, for every horizon; \cref{prop:attained} shows the
+bound is tight; and \cref{rem:generic} finds the hypothesis satisfied by 220 of
+the 256 elementary rules at every horizon up to $n = 7$.
+
+\paragraph{What is assumed.} Saturation must be checked rule by rule. It does not
+follow from Turing-completeness (\cref{prop:declared}). For Rule 110 and for the
+shift it is settled for all $n$ by a short argument about the transition table;
+for the remaining 218 rules of \cref{rem:generic} we have verified it only up to
+$n = 7$, and a proof for all $n$ would have to be given rule by rule. Saturation
+is a hypothesis of \cref{thm:tradeoff}, not a theorem about local systems.
+
+\paragraph{What is open.} \Cref{thm:tradeoff} says nothing about a spatially
+extended device: with reach $j \ge n$, anticipation is geometrically permitted
+and the only remaining obstacle is the difficulty of computing
+$\restr{\varphi^n(x)}{R}$. Whether there are rules admitting no fast parallel
+prediction is the question of $\mathsf{P}$-completeness of the cellular-automaton
+prediction problem; Griffeath and Moore showed that \emph{Life Without Death} has
+a $\mathsf{P}$-complete prediction problem \cite{griffeath1996}. Showing that such
+a problem admits no fast parallel algorithm would separate $\mathsf{P}$ from
+$\mathsf{NC}$, which is out of reach.
+
+That regime, and only that one, corresponds to computational irreducibility in
+Wolfram's sense \cite{wolfram2002}. The results of this paper do not belong to
+it: they establish a \emph{speed limit}, not a \emph{computation limit}. We
+regard the separation of the two as the main conceptual contribution.
+
+\section{Machine verification}\label{sec:verification}
+
+\paragraph{Lean 4.} Every theorem of this paper is formalised in Lean 4 with no
+dependency on Mathlib; only \texttt{Nat}, \texttt{Int}, \texttt{Bool} and the
+\texttt{omega} tactic are used. \Cref{app:lean} gives the correspondence, and
+says which of the supporting propositions are formalised as well.
+
+Distances are rendered combinatorially in the sources: ``$q$ lies further than
+$k$ from $R$'' becomes $\neg\,\cone{k}(R)\ni q$ and ``the device reaches at most
+$j$ beyond $R$'' becomes $D \subseteq \cone{j}(R)$. This states
+\cref{thm:tradeoff} without suprema or a metric, and so without the
+order-theoretic infrastructure that would have forced a dependency on a library.
+
+Three statements are not formalised, and are checked instead by exhaustive
+computation: the cardinality formula $2^{s_2(n)}$ of \cref{prop:rule90}, which
+rests on Kummer's theorem; the counting step of \cref{prop:seqcard}, which needs
+a pigeonhole argument on finite sets; and \cref{rem:generic}, which is a
+computation and not a theorem.
+
+\paragraph{SMT (Z3).} \Cref{thm:cone,thm:barrier} were independently checked by
+encoding each cell's local rule as an \emph{uninterpreted function}, so the
+solver establishes the statement for all local rules simultaneously, including non-homogeneous ones, and for all configurations. The readout $\dec$ is
+likewise uninterpreted. Twenty-six instances were checked across rings of radius
+$1$ and $2$, a two-dimensional von Neumann torus and arbitrary graphs; all
+negations returned \texttt{unsat}.
+
+Sharpness was checked too: weakening the hypothesis of \cref{thm:cone} to
+$\cone{n-1}(A)$, or that of \cref{thm:barrier} to $\cone{m-1}(D)$, makes the
+negation \texttt{sat}. The cone and the barrier are therefore exactly the right
+bounds, not conservative ones.
+
+\paragraph{Exhaustive computation.} The Rule 110 facts, the left-front invariant
+for $n = 1, \ldots, 300$, the exact sensitivity radii of all 256 elementary rules
+for $n \le 7$, the cardinality formula of \cref{prop:rule90} for $n \le 12$, and
+the counterexample of \cref{prop:declared} were all verified by complete finite
+enumeration, with no sampling.
+
+\appendix
+
+\section{Correspondence with the Lean sources}\label{app:lean}
+
+The file \texttt{lean/CausalSpeedLimit.lean} is self-contained. The
+principal declarations are:
+
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+paper & Lean declaration & \\
+\midrule
+\cref{def:local} & \texttt{IsLocal} & \\
+\cref{def:cone} & \texttt{cone}, \texttt{coneSet} & \\
+\cref{thm:cone} & \texttt{cone\_determines}, \texttt{coneSet\_determines} & \\
+\cref{lem:mono} & \texttt{cone\_succ}, \texttt{cone\_mono}, \texttt{cone\_trans} & \\
+\cref{def:predictor} & \texttt{Predictor}, \texttt{Predicts}, \texttt{Anticipates} & \\
+\cref{thm:barrier} & \texttt{barrier} & \\
+\cref{cor:nopred} & \texttt{no\_predictor}, \texttt{no\_predictor\_of\_witness} & \\
+\cref{thm:tradeoff} & \texttt{Reach}, \texttt{tradeoff}, \texttt{anticipation\_le\_reach} & \\
+\cref{prop:attained} & \texttt{shiftPredictor}, \texttt{shift\_attains} & \\
+\cref{lem:front} & \texttt{front\_step\_of}, \texttt{front\_iter\_of} & \\
+\cref{thm:r110sat} & \texttt{saturates\_of}, \texttt{rule110\_witness} & \\
+\cref{cor:r110} & \texttt{rule110\_no\_anticipation}, \texttt{rule110\_reach\_bound} & \\
+\cref{prop:rule90} & \texttt{rule90\_witness}, \texttt{rule90\_no\_anticipation} & saturation only \\
+\cref{prop:declared} & \texttt{phi110\_local\_wide}, \texttt{cone110\_3\_reach}, & \\
+ & \texttt{phi110\_influence\_bounded} & \\
+\cref{lem:visit} & \texttt{run\_agrees}, \texttt{head\_must\_visit} & \\
+\cref{thm:seq} & \texttt{head\_dist}, \texttt{seq\_distance} & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The central statement reads as follows.
+
+\begin{lstlisting}
+theorem barrier {N : L → L → Prop} {φ : (L → S) → (L → S)}
+    (hloc : IsLocal N φ) (P : Predictor L S) (R : L → Prop) (n : Nat)
+    (hP : Predicts φ P R n) (x y : L → S)
+    (hagree : ∀ q, coneSet N P.m P.D q → x q = y q) :
+    ∀ p, R p → iter φ n x p = iter φ n y p
+\end{lstlisting}
+
+\noindent and the trade-off, with reach $j$ and answer time $P.m$:
+
+\begin{lstlisting}
+theorem anticipation_le_reach {N : L → L → Prop} {φ : (L → S) → (L → S)}
+    (hloc : IsLocal N φ) (P : Predictor L S) (R : L → Prop) (n j : Nat)
+    (hP : Predicts φ P R n) (hreach : Reach N P.D R j)
+    (x y : L → S) (s : L)
+    (hdiff : ∀ q, q ≠ s → x q = y q)
+    (hsat : ∀ k, k < n → ¬ coneSet N k R s)
+    (p : L) (hp : R p) (hne : iter φ n x p ≠ iter φ n y p) :
+    n ≤ j + P.m
+\end{lstlisting}
+
+\begin{thebibliography}{9}
+
+\bibitem{cfl1928}
+R.~Courant, K.~Friedrichs and H.~Lewy.
+\newblock \"Uber die partiellen Differenzengleichungen der mathematischen Physik.
+\newblock \emph{Mathematische Annalen} \textbf{100} (1928).
+
+\bibitem{israeli2004}
+N.~Israeli and N.~Goldenfeld.
+\newblock Computational Irreducibility and the Predictability of Complex
+Physical Systems.
+\newblock \emph{Physical Review Letters} \textbf{92} (2004), 074105.
+\newblock DOI \texttt{10.1103/PhysRevLett.92.074105}.
+
+\bibitem{zwirn2013}
+H.~Zwirn and J.-P. Delahaye.
+\newblock Unpredictability and Computational Irreducibility.
+\newblock \texttt{arXiv:1111.4121}.
+
+\bibitem{hedlund1969}
+G.~A. Hedlund.
+\newblock Endomorphisms and automorphisms of the shift dynamical system.
+\newblock \emph{Mathematical Systems Theory} (1969).
+\newblock DOI \texttt{10.1007/BF01691062}.
+
+\bibitem{shereshevsky1992}
+M.~A. Shereshevsky.
+\newblock Lyapunov exponents for one-dimensional cellular automata.
+\newblock \emph{Journal of Nonlinear Science} \textbf{2} (1992), 1--8.
+\newblock DOI \texttt{10.1007/BF02429850}.
+
+\bibitem{wolpert2008}
+D.~H. Wolpert.
+\newblock Physical limits of inference.
+\newblock \emph{Physica D} (2008).
+\newblock DOI \texttt{10.1016/j.physd.2008.03.040}.
+
+\bibitem{cook2004}
+M.~Cook.
+\newblock Universality in Elementary Cellular Automata.
+\newblock \emph{Complex Systems} \textbf{15} (2004), no.~1.
+
+\bibitem{griffeath1996}
+D.~Griffeath and C.~Moore.
+\newblock Life Without Death is P-complete.
+\newblock \emph{Complex Systems} \textbf{10} (1996), 437--447.
+
+\bibitem{kurka1997}
+P.~K\r{u}rka.
+\newblock Languages, equicontinuity and attractors in cellular automata.
+\newblock \emph{Ergodic Theory and Dynamical Systems} \textbf{17} (1997).
+\newblock DOI \texttt{10.1017/S014338579706985X}.
+
+\bibitem{wolfram2002}
+S.~Wolfram.
+\newblock \emph{A New Kind of Science}.
+\newblock Wolfram Media, 2002. Chapter 12.
+
+\bibitem{hartmanis1965}
+J.~Hartmanis and R.~E. Stearns.
+\newblock On the Computational Complexity of Algorithms.
+\newblock \emph{Transactions of the American Mathematical Society} \textbf{117}
+(1965), 285--306.
+
+\end{thebibliography}
+
+\end{document}
